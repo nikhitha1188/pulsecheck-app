@@ -175,6 +175,7 @@ npm install
 Create `server/.env` from `server/.env.example`:
 
 ```bash
+cd ..
 cp server/.env.example server/.env
 ```
 
