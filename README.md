@@ -13,6 +13,7 @@ Users can register, log in, and add their website or API URLs, such as Render an
 ## Problem Statement
 
 Small teams, students, and freelancers often deploy their projects on platforms like Render and Vercel. Sometimes these websites go down or become slow, and they may not know about the problem until someone reports it. Most monitoring tools can be difficult to set up for small projects. PulseCheck provides a simple way to monitor websites, check their status, and identify performance issues.
+
 ---
 
 ## Features
@@ -248,6 +249,7 @@ Errors are returned in the same format: `{ "message": "...", "status": 400 }`.
 ---
 
 ## Demo Video 
+
 https://github.com/user-attachments/assets/3fe76612-fa48-47bb-81db-f685bdefa561
 
 ## Screenshots
