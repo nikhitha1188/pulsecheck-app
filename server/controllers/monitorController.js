@@ -32,6 +32,17 @@ async function findOwnedMonitor(monitorId, userId) {
   return monitor;
 }
 
+async function ensureUniqueMonitorUrl(userId, url, excludeMonitorId) {
+  const query = { user: userId, url };
+  if (excludeMonitorId) {
+    query._id = { $ne: excludeMonitorId };
+  }
+
+  if (await Monitor.exists(query)) {
+    throw new AppError('You already monitor this URL', 409);
+  }
+}
+
 async function enrichMonitor(monitorDoc) {
   const plain = typeof monitorDoc.toObject === 'function' ? monitorDoc.toObject() : monitorDoc;
   const [telemetryMap, statsMap] = await Promise.all([
@@ -70,6 +81,7 @@ const getMonitorById = asyncHandler(async (req, res) => {
 
 const createMonitor = asyncHandler(async (req, res) => {
   const { name, url, slowThresholdMs } = req.body;
+  await ensureUniqueMonitorUrl(req.user.id, url);
 
   const monitor = await Monitor.create({
     user: req.user.id,
@@ -91,7 +103,10 @@ const updateMonitor = asyncHandler(async (req, res) => {
 
   const { name, url, isActive, slowThresholdMs } = req.body;
   if (name !== undefined) monitor.name = name;
-  if (url !== undefined) monitor.url = url;
+  if (url !== undefined) {
+    await ensureUniqueMonitorUrl(req.user.id, url, monitor._id);
+    monitor.url = url;
+  }
   if (isActive !== undefined) monitor.isActive = isActive;
   if (slowThresholdMs !== undefined) monitor.slowThresholdMs = slowThresholdMs;
 
@@ -112,14 +127,29 @@ const deleteMonitor = asyncHandler(async (req, res) => {
 
 const getMonitorChecks = asyncHandler(async (req, res) => {
   const monitor = await findOwnedMonitor(req.params.id, req.user.id);
+  const range = req.query.range || 'latest';
+  const rangeDurations = {
+    '24h': 24 * 60 * 60 * 1000,
+    '7d': 7 * 24 * 60 * 60 * 1000,
+  };
 
-  const latestChecks = await Check.find({ monitor: monitor._id })
+  if (range !== 'latest' && !Object.hasOwn(rangeDurations, range)) {
+    throw new AppError('Invalid range. Use latest, 24h, or 7d', 400);
+  }
+
+  const query = { monitor: monitor._id };
+  const limit = range === 'latest' ? 50 : 200;
+  if (range !== 'latest') {
+    query.checkedAt = { $gte: new Date(Date.now() - rangeDurations[range]) };
+  }
+
+  const recentChecks = await Check.find(query)
     .sort({ checkedAt: -1 })
-    .limit(50)
+    .limit(limit)
     .lean();
 
   // Reverse so charts render oldest -> newest from left to right
-  const checks = latestChecks.reverse();
+  const checks = recentChecks.reverse();
 
   res.status(200).json({ checks });
 });

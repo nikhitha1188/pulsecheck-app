@@ -32,5 +32,6 @@ const checkSchema = new mongoose.Schema({
 
 // Speed up "last 50 checks" and uptime aggregation queries per monitor
 checkSchema.index({ monitor: 1, checkedAt: -1 });
+checkSchema.index({ checkedAt: 1 }, { expireAfterSeconds: 2592000 });
 
 module.exports = mongoose.model('Check', checkSchema);

@@ -24,6 +24,90 @@ describe('Monitors, Ping Job, and Public Status API', () => {
     jest.clearAllMocks();
   });
 
+  it('retains the compound Check index and expires checks after 30 days', () => {
+    const indexes = Check.schema.indexes();
+
+    expect(
+      indexes.some(
+        ([keys]) => keys.monitor === 1 && keys.checkedAt === -1
+      )
+    ).toBe(true);
+    expect(
+      indexes.some(
+        ([keys, options]) => keys.checkedAt === 1 && options.expireAfterSeconds === 2592000
+      )
+    ).toBe(true);
+  });
+
+  it('filters check history by range, defaults to latest, and rejects invalid ranges', async () => {
+    const { token } = await registerUser();
+    const created = await request(app)
+      .post('/api/monitors')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Range Test', url: 'https://range.example.com' });
+    const monitorId = created.body.monitor._id;
+    const now = Date.now();
+
+    await Check.insertMany([
+      { monitor: monitorId, status: 'up', responseTime: 8, checkedAt: new Date(now - 8 * 86400000) },
+      { monitor: monitorId, status: 'up', responseTime: 6, checkedAt: new Date(now - 6 * 86400000) },
+      { monitor: monitorId, status: 'up', responseTime: 25, checkedAt: new Date(now - 25 * 3600000) },
+      { monitor: monitorId, status: 'up', responseTime: 23, checkedAt: new Date(now - 23 * 3600000) },
+      { monitor: monitorId, status: 'up', responseTime: 1, checkedAt: new Date(now - 3600000) },
+    ]);
+
+    const latestRes = await request(app)
+      .get(`/api/monitors/${monitorId}/checks`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(latestRes.status).toBe(200);
+    expect(latestRes.body.checks.map((check) => check.responseTime)).toEqual([8, 6, 25, 23, 1]);
+
+    const dayRes = await request(app)
+      .get(`/api/monitors/${monitorId}/checks?range=24h`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(dayRes.status).toBe(200);
+    expect(dayRes.body.checks.map((check) => check.responseTime)).toEqual([23, 1]);
+
+    const weekRes = await request(app)
+      .get(`/api/monitors/${monitorId}/checks?range=7d`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(weekRes.status).toBe(200);
+    expect(weekRes.body.checks.map((check) => check.responseTime)).toEqual([6, 25, 23, 1]);
+
+    const invalidRes = await request(app)
+      .get(`/api/monitors/${monitorId}/checks?range=30d`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(invalidRes.status).toBe(400);
+  });
+
+  it('caps ranged check history at 200 records in oldest-first order', async () => {
+    const { token } = await registerUser();
+    const created = await request(app)
+      .post('/api/monitors')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Capped Range', url: 'https://capped.example.com' });
+    const monitorId = created.body.monitor._id;
+    const now = Date.now();
+
+    await Check.insertMany(
+      Array.from({ length: 205 }, (_, index) => ({
+        monitor: monitorId,
+        status: 'up',
+        responseTime: index + 1,
+        checkedAt: new Date(now - index * 60000),
+      }))
+    );
+
+    const res = await request(app)
+      .get(`/api/monitors/${monitorId}/checks?range=24h`)
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.checks).toHaveLength(200);
+    expect(res.body.checks[0].responseTime).toBe(200);
+    expect(res.body.checks[199].responseTime).toBe(1);
+  });
+
   it('creates, updates, pauses, and deletes a monitor with cascade check cleanup', async () => {
     const { token } = await registerUser();
 
@@ -84,6 +168,54 @@ describe('Monitors, Ping Job, and Public Status API', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ name: 'Local', url: 'http://127.0.0.1:5000' });
     expect(localhostUrl.status).toBe(400);
+  });
+
+  it.each(['::ffff:127.0.0.1', '::ffff:10.0.0.1'])(
+    'rejects IPv4-mapped private host %s',
+    async (host) => {
+      const { token } = await registerUser();
+      const res = await request(app)
+        .post('/api/monitors')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Mapped Private', url: `http://[${host}]` });
+
+      expect(res.status).toBe(400);
+    }
+  );
+
+  it('rejects duplicate normalized monitor URLs per user on create and update', async () => {
+    const { token } = await registerUser();
+    const first = await request(app)
+      .post('/api/monitors')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'First', url: 'https://example.com' });
+    expect(first.status).toBe(201);
+
+    const duplicateCreate = await request(app)
+      .post('/api/monitors')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Duplicate', url: 'https://EXAMPLE.com/' });
+    expect(duplicateCreate.status).toBe(409);
+    expect(duplicateCreate.body.message).toBe('You already monitor this URL');
+
+    const second = await request(app)
+      .post('/api/monitors')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Second', url: 'https://other.example.com' });
+    expect(second.status).toBe(201);
+
+    const unchangedUrl = await request(app)
+      .put(`/api/monitors/${first.body.monitor._id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Renamed' });
+    expect(unchangedUrl.status).toBe(200);
+
+    const duplicateUpdate = await request(app)
+      .put(`/api/monitors/${second.body.monitor._id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ url: 'https://example.com/' });
+    expect(duplicateUpdate.status).toBe(409);
+    expect(duplicateUpdate.body.message).toBe('You already monitor this URL');
   });
 
   it('prevents editing or deleting another user monitor with 403', async () => {

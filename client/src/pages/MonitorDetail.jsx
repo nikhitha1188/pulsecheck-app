@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import api, { getErrorMessage } from '../api/axios';
 import ResponseChart from '../components/ResponseChart';
@@ -12,12 +12,21 @@ import {
   getStatusBadge,
 } from '../utils/format';
 
+const CHECK_RANGES = [
+  { label: 'Latest 50', value: 'latest' },
+  { label: '24h', value: '24h' },
+  { label: '7d', value: '7d' },
+];
+
 export default function MonitorDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
 
   const [monitor, setMonitor] = useState(null);
   const [checks, setChecks] = useState([]);
+  const [checkRange, setCheckRange] = useState('latest');
+  const checkRangeRef = useRef('latest');
+  const checksRequestId = useRef(0);
   const [incidents, setIncidents] = useState([]);
   const [mttrMs, setMttrMs] = useState(null);
   const [totalIncidents, setTotalIncidents] = useState(0);
@@ -33,13 +42,17 @@ export default function MonitorDetail() {
       }
 
       try {
+        const requestId = ++checksRequestId.current;
+        const range = checkRangeRef.current;
         const [monitorRes, checksRes, incidentsRes] = await Promise.all([
           api.get(`/monitors/${id}`),
-          api.get(`/monitors/${id}/checks`),
+          api.get(`/monitors/${id}/checks`, { params: { range } }),
           api.get(`/monitors/${id}/incidents`),
         ]);
         setMonitor(monitorRes.data.monitor);
-        setChecks(checksRes.data.checks || []);
+        if (requestId === checksRequestId.current) {
+          setChecks(checksRes.data.checks || []);
+        }
         setIncidents(incidentsRes.data.incidents || []);
         setMttrMs(incidentsRes.data.mttrMs ?? null);
         setTotalIncidents(incidentsRes.data.totalIncidents ?? 0);
@@ -60,6 +73,25 @@ export default function MonitorDetail() {
     const timer = setInterval(() => loadDetail(true), 30000);
     return () => clearInterval(timer);
   }, [loadDetail]);
+
+  async function handleCheckRangeChange(range) {
+    if (range === checkRange) return;
+    checkRangeRef.current = range;
+    setCheckRange(range);
+    const requestId = ++checksRequestId.current;
+    setError('');
+
+    try {
+      const res = await api.get(`/monitors/${id}/checks`, { params: { range } });
+      if (requestId === checksRequestId.current) {
+        setChecks(res.data.checks || []);
+      }
+    } catch (err) {
+      if (requestId === checksRequestId.current) {
+        setError(getErrorMessage(err, 'Failed to load check history'));
+      }
+    }
+  }
 
   async function handleCheckNow() {
     setBusy(true);
@@ -226,10 +258,23 @@ export default function MonitorDetail() {
 
       <div className="card chart-card">
         <div className="form-header">
-          <h2>Response Time (Last 50 Checks)</h2>
+          <h2>Response Time</h2>
+          <div className="detail-range-controls" aria-label="Check history range">
+            {CHECK_RANGES.map(({ label, value }) => (
+              <button
+                key={value}
+                type="button"
+                className={`btn btn-sm ${checkRange === value ? 'btn-secondary' : 'btn-ghost'}`}
+                aria-pressed={checkRange === value}
+                onClick={() => handleCheckRangeChange(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <span className="muted">Auto-refreshes every 30s</span>
         </div>
-        <ResponseChart checks={checks} />
+        <ResponseChart checks={checks} slowThresholdMs={monitor.slowThresholdMs} />
       </div>
 
       <div className="card table-card">

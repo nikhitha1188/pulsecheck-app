@@ -20,3 +20,6 @@ Thumbs.db
 # Coverage & test artifacts
 coverage/
 .nyc_output/
+
+# Local IDE / AI tool state
+.code0/

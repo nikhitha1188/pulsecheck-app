@@ -7,10 +7,28 @@ const { AppError } = require('../utils/errors');
  * Blocking these prevents SSRF when monitoring user-supplied URLs.
  */
 function isPrivateOrLoopbackHost(hostname) {
-  const lower = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  let lower = hostname.toLowerCase().replace(/^\[|\]$/g, '');
 
   if (lower === 'localhost' || lower.endsWith('.localhost')) {
     return true;
+  }
+
+  if (lower.startsWith('::ffff:')) {
+    const mappedAddress = lower.slice('::ffff:'.length);
+    if (net.isIP(mappedAddress) === 4) {
+      lower = mappedAddress;
+    } else {
+      const groups = mappedAddress.split(':');
+      if (groups.length === 2 && groups.every((group) => /^[\da-f]{1,4}$/.test(group))) {
+        const [high, low] = groups.map((group) => Number.parseInt(group, 16));
+        lower = [
+          high >> 8,
+          high & 255,
+          low >> 8,
+          low & 255,
+        ].join('.');
+      }
+    }
   }
 
   const ipVersion = net.isIP(lower);
@@ -70,7 +88,7 @@ function validateRegister(req, _res, next) {
     return next(new AppError('Name, email, username, and password are required', 400));
   }
 
-  if (typeof password !== 'string' || password.length < 6) {
+  if (typeof password !== 'string' || password.trim().length < 6) {
     return next(new AppError('Password must be at least 6 characters long', 400));
   }
 
