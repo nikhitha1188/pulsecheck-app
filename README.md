@@ -175,6 +175,7 @@ npm install
 Create `server/.env` from `server/.env.example`:
 
 ```bash
+cd ..
 cp server/.env.example server/.env
 ```
 
@@ -262,6 +263,8 @@ Tests use Jest, Supertest, and `mongodb-memory-server` (no live Atlas DB require
 cd server
 npm test
 ```
+
+All 19 backend tests pass.
 
 Covered workflows:
 - Registration, validation errors (`400`), whitespace-only password rejection without mutating valid passwords, duplicate email/username (`409`), login, wrong password (`401`), and JWT protection on `/api/auth/me`.

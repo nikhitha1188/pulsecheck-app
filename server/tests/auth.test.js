@@ -38,7 +38,7 @@ describe('Auth API (/api/auth)', () => {
       .send({ ...validUser, password: '      ' });
     expect(invalid.status).toBe(400);
 
-    const password = '  valid  ';
+    const password = '  valid1  ';
     const registered = await request(app)
       .post('/api/auth/register')
       .send({ ...validUser, email: 'spaces@example.com', username: 'spaceuser', password });
