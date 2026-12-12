@@ -50,13 +50,10 @@ Deleting a monitor also deletes its check history.
 
 | Area | What I used |
 | --- | --- |
-| Frontend | React 18 (Vite), React Router, Axios, Recharts |
+| Frontend | React.js, Axios, Recharts |
 | Backend | Node.js, Express.js |
-| Database | MongoDB Atlas, Mongoose |
-| Login and Security | JWT (`jsonwebtoken`), `bcryptjs` |
-| Scheduled Checks | `node-cron`, `axios` |
-| Testing | Jest, Supertest, `mongodb-memory-server`, Postman |
-| Code Quality | ESLint, Prettier |
+| Database | MongoDB |
+| Login | JWT, bcryptjs |
 | AI Tool | Code0 VS Code Extension |
 
 ---
