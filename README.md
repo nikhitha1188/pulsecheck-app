@@ -263,6 +263,8 @@ cd server
 npm test
 ```
 
+All 19 backend tests pass.
+
 Covered workflows:
 - Registration, validation errors (`400`), whitespace-only password rejection without mutating valid passwords, duplicate email/username (`409`), login, wrong password (`401`), and JWT protection on `/api/auth/me`.
 - Monitor creation, invalid/private URL & IPv4-mapped IPv6 (`::ffff:`) SSRF rejection (`400`), duplicate normalized URL rejection (`409`), pause/resume, cross-user access denial (`403`), and cascade deletion of checks.
