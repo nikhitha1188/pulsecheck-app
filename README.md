@@ -247,6 +247,9 @@ Errors are returned in the same format: `{ "message": "...", "status": 400 }`.
 
 ---
 
+## Demo Video 
+https://github.com/user-attachments/assets/3fe76612-fa48-47bb-81db-f685bdefa561
+
 ## Screenshots
 
 ### Dashboard with filters and search
